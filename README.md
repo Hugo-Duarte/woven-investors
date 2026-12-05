@@ -5,7 +5,7 @@ Built with Laravel 13, PHP 8.4 and MySQL 8.4.
 
 ## Quick start
 
-Requires PHP 8.3+ (`pdo_mysql`, `mbstring`, `openssl`, `fileinfo`, `curl`), Composer and MySQL 8.
+Requires PHP 8.4+ (`pdo_mysql`, `mbstring`, `openssl`, `fileinfo`, `curl`), Composer and MySQL 8.
 
 ```sql
 CREATE DATABASE woven;
