@@ -46,3 +46,9 @@ The app runs at http://localhost. If a port is taken, set `APP_PORT` or `FORWARD
 | No Sanctum | Authentication is out of scope. |
 | `league/csv` over `spatie/simple-excel` | More widely adopted; streams rows, so large files never load fully into memory. |
 | `Model::shouldBeStrict()` outside production | Catches N+1 queries and attribute issues early. |
+| CSV `investor_id` stored as `external_id`, with an internal auto-increment `id` | The client's ID identifies the investor; foreign keys stay internal. |
+| Unique `(investor_id, investment_date)` | One investment per investor per date, enforced by the database. |
+| Amounts as `DECIMAL(15,2)`, cast to strings in PHP | Money is never a float. |
+| ULIDs for imports | Import IDs appear in URLs; they are not guessable and sort by creation time. |
+| Import status as a string column with a PHP enum | Adding a status later needs no schema change. |
+| Rejected rows in an `import_errors` table, not a JSON column | Every rejection is kept (line, investor ID, reason) and can be paginated, with no size cap. |

@@ -18,6 +18,7 @@
   Plain PHP is allowed only if it generates a performance improvement; ask for review before introducing it.
 - Use constructor injection in services.
 - `declare(strict_types=1)`; classes `final` by default; data objects `readonly`; all properties and return types typed.
+- No docblocks that only repeat or refine types (`@return`, `@use`, `@extends`, `@var`): native types only. Leave Laravel's own skeleton files as they are.
 
 ## Data correctness
 - Money is never a float: decimal strings in PHP, DECIMAL(15,2) in MySQL, sums and averages in SQL.

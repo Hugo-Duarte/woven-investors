@@ -16,7 +16,6 @@ final class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        // Fail fast on lazy loading (N+1), discarded and missing attributes while developing and testing.
         Model::shouldBeStrict(! $this->app->isProduction());
     }
 }
