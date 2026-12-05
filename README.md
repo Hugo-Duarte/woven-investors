@@ -36,19 +36,26 @@ The app runs at http://localhost. If a port is taken, set `APP_PORT` or `FORWARD
 
 ## Decisions
 
-| Decision | Reason |
-|---|---|
-| MySQL for app and tests, not SQLite | SQLite stores decimals as floats; money must be exact. |
-| Tests require a database name ending in `_test` | `RefreshDatabase` can never wipe a real database. |
-| Local setup first, Sail optional | Sail covers machines without PHP or MySQL. |
-| Sail credentials fixed in `compose.yaml` | One `.env.example` works for both setups. |
-| `QUEUE_CONNECTION=sync` by default | No worker needed; use `database` + `queue:work` for background processing. |
-| No Sanctum | Authentication is out of scope. |
-| `league/csv` over `spatie/simple-excel` | More widely adopted; streams rows, so large files never load fully into memory. |
-| `Model::shouldBeStrict()` outside production | Catches N+1 queries and attribute issues early. |
-| CSV `investor_id` stored as `external_id`, with an internal auto-increment `id` | The client's ID identifies the investor; foreign keys stay internal. |
-| Unique `(investor_id, investment_date)` | One investment per investor per date, enforced by the database. |
-| Amounts as `DECIMAL(15,2)`, cast to strings in PHP | Money is never a float. |
-| ULIDs for imports | Import IDs appear in URLs; they are not guessable and sort by creation time. |
-| Import status as a string column with a PHP enum | Adding a status later needs no schema change. |
-| Rejected rows in an `import_errors` table, not a JSON column | Every rejection is kept (line, investor ID, reason) and can be paginated, with no size cap. |
+| Decision | Reason | Commit |
+|---|---|---|
+| MySQL for app and tests, not SQLite | SQLite stores decimals as floats; money must be exact. | Initial commit - Project, database and agents setup |
+| Tests require a database name ending in `_test` | `RefreshDatabase` can never wipe a real database. | Initial commit - Project, database and agents setup |
+| Local setup first, Sail optional | Sail covers machines without PHP or MySQL. | Initial commit - Project, database and agents setup |
+| Sail credentials fixed in `compose.yaml` | One `.env.example` works for both setups. | Initial commit - Project, database and agents setup |
+| `QUEUE_CONNECTION=sync` by default | No worker needed; use `database` + `queue:work` for background processing. | Initial commit - Project, database and agents setup |
+| No Sanctum | Authentication is out of scope. | Initial commit - Project, database and agents setup |
+| `league/csv` over `spatie/simple-excel` | More widely adopted; streams rows, so large files never load fully into memory. | Initial commit - Project, database and agents setup |
+| `Model::shouldBeStrict()` outside production | Catches N+1 queries and attribute issues early. | Initial commit - Project, database and agents setup |
+| No frontend build (Vite, Tailwind, npm) | The project is API-only. | Remove unused frontend scaffold and require pdo_mysql |
+| CSV `investor_id` stored as `external_id`, with an internal auto-increment `id` | The client's ID identifies the investor; foreign keys stay internal. | Add import, investor, investment and import error models, factories and migrations |
+| Unique `(investor_id, investment_date)` | One investment per investor per date, enforced by the database. | Add import, investor, investment and import error models, factories and migrations |
+| Amounts as `DECIMAL(15,2)`, cast to strings in PHP | Money is never a float. | Add import, investor, investment and import error models, factories and migrations |
+| ULIDs for imports | Import IDs appear in URLs; they are not guessable and sort by creation time. | Add import, investor, investment and import error models, factories and migrations |
+| Import status as a string column with a PHP enum | Adding a status later needs no schema change. | Add import, investor, investment and import error models, factories and migrations |
+| Rejected rows in an `import_errors` table, not a JSON column | Every rejection is kept (line, investor ID, reason) and can be paginated, with no size cap. | Add import, investor, investment and import error models, factories and migrations |
+| Dates read strictly as `dd-mm-yyyy` | The sample is day-first; `07-02-2024` is 7 February, and impossible dates like `31-02-2024` are rejected, not rolled over. | Add row parser functionality |
+| Amounts must be positive, with at most 2 decimals, and fit `DECIMAL(15,2)` | Never rounded or truncated silently; `1500.5` is stored as `1500.50`, parsed as a string. | Add row parser functionality |
+| Whitespace around CSV values is trimmed before validation | Stray spaces from spreadsheet exports should not reject otherwise valid rows. | Add row parser functionality |
+| Age must be 18–120 | Investors are adults; anything outside is a data error. | Add row parser functionality |
+| Pint keeps test methods in camelCase | Laravel's preset renames them to snake_case; the project convention is camelCase. | Add row parser functionality |
+| DTOs as plain `final readonly` classes in `app/Dto`, not `spatie/laravel-data` | Two small immutable objects don't justify another package; validation already lives in the parser. | Add row parser functionality |

@@ -37,7 +37,8 @@
 - Slim and meaningful: one test per business rule, Arrange / Act / Assert, test behaviour not internals.
 - Mock only real external boundaries. For framework services use Laravel fakes (Queue::fake, Storage::fake).
   Do not mock Eloquent or the database: use RefreshDatabase on the MySQL test database.
-- Factories for models; small CSV fixtures written inside the test maybe as ; the full sample file in one end-to-end test only.
+- Factories for models; small CSV fixtures written inside the test; the full sample file in one end-to-end test only.
+- No repeated test data: shared rows live in `tests/Fixtures` (e.g. `InvestorRows::make([...])` overrides only the field under test); repeated values become constants, repeated input sets become data providers, and repeated act-and-assert steps become private helpers.
 - Tests refuse to run unless the database name ends in `_test`.
 - Run tests with `composer test` (local MySQL; the test database is set in `phpunit.xml` and must end in `_test`).
 
