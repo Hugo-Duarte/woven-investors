@@ -4,24 +4,22 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use App\Models\Investment;
-use App\Models\Investor;
-use Carbon\CarbonImmutable;
-use Illuminate\Database\Eloquent\Factories\Sequence;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\Test;
+use Tests\Concerns\CreatesInvestors;
 use Tests\TestCase;
 
 final class StatisticsTest extends TestCase
 {
+    use CreatesInvestors;
     use RefreshDatabase;
 
     #[Test]
     public function reportsAverageAgeOfInvestors(): void
     {
-        $this->investor(age: 30, amounts: ['100.00']);
-        $this->investor(age: 31, amounts: ['100.00']);
-        $this->investor(age: 31, amounts: ['100.00']);
+        $this->investor(['100.00'], ['age' => 30]);
+        $this->investor(['100.00'], ['age' => 31]);
+        $this->investor(['100.00'], ['age' => 31]);
 
         $this->getJson(route('statistics.average-age'))
             ->assertOk()
@@ -31,8 +29,8 @@ final class StatisticsTest extends TestCase
     #[Test]
     public function reportsAverageInvestmentAmountPerInvestorAndPerInvestment(): void
     {
-        $this->investor(age: 30, amounts: ['100.00', '200.00']);
-        $this->investor(age: 40, amounts: ['600.00']);
+        $this->investor(['100.00', '200.00'], ['age' => 30]);
+        $this->investor(['600.00'], ['age' => 40]);
 
         $this->getJson(route('statistics.average-investment-amount'))
             ->assertOk()
@@ -46,8 +44,8 @@ final class StatisticsTest extends TestCase
     #[Test]
     public function reportsTotalInvestments(): void
     {
-        $this->investor(age: 30, amounts: ['100.00', '200.00']);
-        $this->investor(age: 40, amounts: ['600.01']);
+        $this->investor(['100.00', '200.00'], ['age' => 30]);
+        $this->investor(['600.01'], ['age' => 40]);
 
         $this->getJson(route('statistics.total-investments'))
             ->assertOk()
@@ -61,9 +59,9 @@ final class StatisticsTest extends TestCase
     #[Test]
     public function roundsAveragesHalfAwayFromZero(): void
     {
-        $this->investor(age: 18, amounts: ['10.00']);
-        $this->investor(age: 19, amounts: ['10.01']);
-        collect(range(1, 6))->each(fn () => $this->investor(age: 18, amounts: []));
+        $this->investor(['10.00'], ['age' => 18]);
+        $this->investor(['10.01'], ['age' => 19]);
+        collect(range(1, 6))->each(fn () => $this->investor([], ['age' => 18]));
 
         $this->getJson(route('statistics.average-age'))->assertJsonPath('data.average_age', '18.13');
         $this->getJson(route('statistics.average-investment-amount'))
@@ -81,17 +79,5 @@ final class StatisticsTest extends TestCase
         $this->getJson(route('statistics.total-investments'))
             ->assertJsonPath('data.total_investments', 0)
             ->assertJsonPath('data.total_amount', '0.00');
-    }
-
-    private function investor(int $age, array $amounts): Investor
-    {
-        return Investor::factory()
-            ->has(Investment::factory()
-                ->count(count($amounts))
-                ->state(new Sequence(...collect($amounts)->map(fn (string $amount, int $day): array => [
-                    'amount' => $amount,
-                    'investment_date' => CarbonImmutable::create(2024, 1, 1)->addDays($day)->toDateString(),
-                ]))))
-            ->create(['age' => $age]);
     }
 }

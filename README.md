@@ -76,3 +76,8 @@ The app runs at http://localhost. If a port is taken, set `APP_PORT` or `FORWARD
 | Total investments returns the count and the total amount | "Total investments" can mean either; returning both answers both readings. | Add statistics endpoints |
 | Money and averages returned as decimal strings, with `currency: GBP` | JSON numbers are floats in most clients; strings keep the exact value. GBP is assumed, as the CSV has no currency. | Add statistics endpoints |
 | Averages are `null` before any import | There is nothing to average; `0.00` would be a false figure. | Add statistics endpoints |
+| Investors list uses cursor pagination: 100 per page by default, at most 1,000 (`422` above) | Keyset pagination stays fast at any depth and skips the `COUNT(*)` that page numbers need. | Add investors list and CSV export |
+| Investment count and total per investor via `withCount` / `withSum` | Computed in the same SQL query as the page: one query per page, no N+1. | Add investors list and CSV export |
+| CSV via `Accept: text/csv` or `?format=csv`; `406` for other formats | Standard content negotiation, plus a query parameter for browsers and links that can't set headers. | Add investors list and CSV export |
+| CSV export returns all investors, streamed with `lazyById` | A download shouldn't be paginated; rows are written as they are read, so memory stays flat. | Add investors list and CSV export |
+| JSON and CSV rows come from the same `InvestorResource` | One definition of the investor fields for both formats. | Add investors list and CSV export |
