@@ -19,7 +19,11 @@ final class AppServiceProvider extends ServiceProvider
     {
         Model::shouldBeStrict(! $this->app->isProduction());
 
-        // On Windows, `artisan serve` drops TEMP/TMP from the server's environment, so PHP cannot store uploads.
-        ServeCommand::$passthroughVariables = [...ServeCommand::$passthroughVariables, 'TEMP', 'TMP'];
+        // `artisan serve` drops unlisted variables from the server's environment: without TEMP/TMP, Windows cannot
+        // store uploads, and without the DB_* values from compose.yaml, Sail's web server connects to 127.0.0.1.
+        ServeCommand::$passthroughVariables = [
+            ...ServeCommand::$passthroughVariables,
+            'TEMP', 'TMP', 'DB_HOST', 'DB_USERNAME', 'DB_PASSWORD',
+        ];
     }
 }

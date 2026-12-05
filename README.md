@@ -72,7 +72,7 @@ The reasoning behind the three main decisions is in [docs/adr](docs/adr).
 | Upload returns `202` + `Location`; a queued job imports the file ([ADR 0001](docs/adr/0001-queued-import.md)) | Response time doesn't grow with the file; status and rejected rows are their own resources. |
 | `sync` queue by default | Runs with no worker; switch to `database` for real background processing. |
 | Wrong header or empty file rejected during the upload (`422`) | Fails fast instead of creating an import that can only fail. |
-| Streamed reading, chunks of 1,000, one transaction per chunk | Memory stays flat; a failed chunk leaves no half-written rows. |
+| Streamed reading, chunks of 1,000, one transaction per chunk | The file is never loaded whole, so memory stays low; a failed chunk leaves no half-written rows. |
 | Every rejected row recorded in `import_errors` with its line and reason | No row is skipped silently. |
 | Money as `DECIMAL(15,2)` and decimal strings, never floats ([ADR 0002](docs/adr/0002-money-and-averages.md)) | Amounts and totals stay exact. |
 | Averages rounded once, half away from zero, in SQL | MySQL's `AVG()` already rounds to 4 places, so `ROUND(AVG())` would round twice. |
@@ -109,7 +109,7 @@ Measured on a desktop with local MySQL 8.4 (generated files):
 | 10,000 | 3.0 s | 32 MB |
 | 100,000 | 51 s | 43 MB |
 
-Known limits: the in-file duplicate check keeps every `investor_id|date` key in memory; time grows faster than the row count; uploads are capped at 20 MB, and PHP's default `upload_max_filesize` (2 MB, about 48,000 rows like the sample's) may need raising.
+Known limits: the in-file duplicate check keeps every `investor_id|date` key in memory; time grows faster than the row count; two imports running at the same time can let older details overwrite newer ones (see ADR 0003); uploads are capped at 20 MB, and PHP's default `upload_max_filesize` (2 MB, about 48,000 rows like the sample's) may need raising.
 
 ## Structure
 
@@ -125,14 +125,17 @@ Known limits: the in-file duplicate check keeps every `investor_id|date` key in 
 composer test
 ```
 
-27 tests (40 cases with data providers), written before the code in each step that adds behaviour. They run on the MySQL `woven_test` database (set in `phpunit.xml`) and refuse to run against any database whose name doesn't end in `_test`. Most go through HTTP, with Laravel's fakes for storage and the queue; nothing in the database is mocked. The full sample file is used in one end-to-end test; other tests build small CSV files from shared fixtures.
+28 tests (41 cases with data providers), written before the code in each step that adds behaviour. They run on the MySQL `woven_test` database (set in `phpunit.xml`) and refuse to run against any database whose name doesn't end in `_test`. Most go through HTTP, with Laravel's fakes for storage and the queue; nothing in the database is mocked. The full sample file is used in one end-to-end test; other tests build small CSV files from shared fixtures.
 
 ## Development notes
 
 - `Model::shouldBeStrict()` outside production catches N+1 queries and attribute mistakes.
 - `pint.json` keeps test methods in camelCase (Laravel's preset renames them to snake_case).
 - DTOs are plain readonly classes; `spatie/laravel-data` would add a package for a few small objects.
-- `AppServiceProvider` passes `TEMP`/`TMP` to `php artisan serve`: on Windows it drops them, and every upload fails.
+- `InvestorService` builds CSV rows from `InvestorResource`, so JSON and CSV share one field list; the cost is a service depending on an HTTP class.
+- CSV exports escape values starting with `=`, `+`, `-` or `@`, so investor names can't run as spreadsheet formulas.
+- Queue `retry_after` defaults to 660 s, above the job's 600 s timeout, so a slow import is never handed to a second worker.
+- `AppServiceProvider` passes `TEMP`/`TMP` and the `DB_*` credentials to `php artisan serve`, which otherwise drops them: on Windows every upload fails, and under Sail the web server ignores `compose.yaml`'s database settings.
 - No frontend build: the project is API-only.
 - `AGENTS.md` holds the rules followed while building it.
 

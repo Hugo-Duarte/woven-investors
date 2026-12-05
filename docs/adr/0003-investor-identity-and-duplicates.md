@@ -23,6 +23,7 @@ Each CSV row holds an investor (`investor_id`, `name`, `age`) and one investment
 - An investment records only the import that last wrote it, not the one that first created it.
 - Age is stored as given, so it goes stale over time; a date of birth would not.
 - The set of `investor_id|date` keys seen in a file is kept in memory for the whole import: fine for 100,000 rows, a limit for files of many millions.
+- Two different imports running at the same time can race: each reads the stored `details_as_of` before writing, so the one that commits last wins even if its date is older. One import at a time (or a single worker) avoids it; a conditional update in SQL would fix it.
 
 ## Alternatives considered
 

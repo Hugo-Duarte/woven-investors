@@ -22,10 +22,10 @@ final class InvestorsTest extends TestCase
         $this->investor(['50.00'], ['external_id' => 1002]);
         $this->investor(['75.00'], ['external_id' => 1003]);
 
-        $firstPage = $this->getJson(route('investors.index', ['per_page' => 2]));
+        $firstPage = $this->getJson(route('investors.index', ['per_page' => 1]));
 
         $firstPage->assertOk()
-            ->assertJsonCount(2, 'data')
+            ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0', [
                 'investor_id' => 1001,
                 'name' => 'Daniel Nelson',
@@ -36,8 +36,7 @@ final class InvestorsTest extends TestCase
         $this->getJson($firstPage->json('links.next'))
             ->assertOk()
             ->assertJsonCount(1, 'data')
-            ->assertJsonPath('data.0.investor_id', 1003)
-            ->assertJsonPath('links.next', null);
+            ->assertJsonPath('data.0.investor_id', 1002);
     }
 
     #[Test]
@@ -74,6 +73,16 @@ final class InvestorsTest extends TestCase
             'Accept header' => [[], ['Accept' => 'text/csv']],
             'format parameter' => [['format' => 'csv'], ['Accept' => 'application/json']],
         ];
+    }
+
+    #[Test]
+    public function escapesSpreadsheetFormulasInCsvExport(): void
+    {
+        $this->investor(['50.00'], ['external_id' => 1001, 'name' => '=HYPERLINK("http://example.com")', 'age' => 30]);
+
+        $csv = $this->get(route('investors.index', ['format' => 'csv']))->streamedContent();
+
+        $this->assertStringContainsString("\"'=HYPERLINK(\"\"http://example.com\"\")\"", $csv);
     }
 
     #[Test]

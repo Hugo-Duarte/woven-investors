@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Http\Resources\InvestorResource;
 use App\Models\Investor;
 use Illuminate\Contracts\Pagination\CursorPaginator;
+use League\Csv\EscapeFormula;
 use League\Csv\Writer;
 
 final class InvestorService
@@ -15,12 +16,13 @@ final class InvestorService
 
     public function paginate(int $perPage): CursorPaginator
     {
-        return Investor::query()->withInvestmentTotals()->orderBy('id')->cursorPaginate($perPage);
+        return Investor::query()->withInvestmentTotals()->orderBy('id')->cursorPaginate($perPage)->withQueryString();
     }
 
     public function writeCsv(string $path): void
     {
         $writer = Writer::from($path, 'w');
+        $writer->addFormatter(new EscapeFormula);
         $writer->insertOne(self::CSV_HEADER);
 
         Investor::query()->withInvestmentTotals()->lazyById(1000)->each(
