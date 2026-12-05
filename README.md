@@ -59,15 +59,20 @@ The app runs at http://localhost. If a port is taken, set `APP_PORT` or `FORWARD
 | Age must be 18–120 | Investors are adults; anything outside is a data error. | Add row parser functionality |
 | Pint keeps test methods in camelCase | Laravel's preset renames them to snake_case; the project convention is camelCase. | Add row parser functionality |
 | DTOs as plain `final readonly` classes in `app/Dto`, not `spatie/laravel-data` | Two small immutable objects don't justify another package; validation already lives in the parser. | Add row parser functionality |
-| Upload returns `202 Accepted` with a `Location` header to the import status | The import runs as a queued job; under `sync` it has already finished when the response arrives. | feat: add investor CSV import |
-| Header and at least one data row checked during the upload request | A wrong file fails fast with `422` instead of creating an import that can only fail. | feat: add investor CSV import |
-| Exact header required: `investor_id,name,age,investment_amount,investment_date` | Columns are matched by name; a renamed or missing column is a different file format. | feat: add investor CSV import |
-| Rows streamed with league/csv and processed in chunks of 1,000, one transaction per chunk | Memory stays flat for large files; a failed chunk never leaves half-written rows. | feat: add investor CSV import |
-| Bulk upserts on `external_id` and `(investor_id, investment_date)` | Re-importing a file updates rows instead of duplicating them, in a handful of queries per chunk. | feat: add investor CSV import |
-| Same investor and date twice in one file: the later row is rejected | The first occurrence wins; the rejection names the line it duplicates. | feat: add investor CSV import |
-| Name and age come from the row with the latest investment date (`details_as_of`) | File order doesn't decide which details are current; an older file can't overwrite newer details. | feat: add investor CSV import |
-| A retry resets the import's counters and errors before reprocessing | Upserts are idempotent, so a retried job never double-counts. | feat: add investor CSV import |
-| Job: 3 tries, backoff 10 s then 60 s, 10-minute timeout, `WithoutOverlapping` per import | Transient failures retry; the same import is never processed twice at once; a final failure marks it `failed`. | feat: add investor CSV import |
-| Rejected rows listed at `GET /api/v1/imports/{id}/errors`, cursor-paginated | The status stays small however many rows are rejected. | feat: add investor CSV import |
-| `import_id` added to `Context` in the controller | Request and queued-job log lines share the import id. | feat: add investor CSV import |
-| `TEMP`/`TMP` passed through to `php artisan serve` | On Windows, Laravel's dev server drops them, so PHP cannot store uploads and every upload fails. | feat: add investor CSV import |
+| Upload returns `202 Accepted` with a `Location` header to the import status | The import runs as a queued job; under `sync` it has already finished when the response arrives. | Add investor CSV import |
+| Header and at least one data row checked during the upload request | A wrong file fails fast with `422` instead of creating an import that can only fail. | Add investor CSV import |
+| Exact header required: `investor_id,name,age,investment_amount,investment_date` | Columns are matched by name; a renamed or missing column is a different file format. | Add investor CSV import |
+| Rows streamed with league/csv and processed in chunks of 1,000, one transaction per chunk | Memory stays flat for large files; a failed chunk never leaves half-written rows. | Add investor CSV import |
+| Bulk upserts on `external_id` and `(investor_id, investment_date)` | Re-importing a file updates rows instead of duplicating them, in a handful of queries per chunk. | Add investor CSV import |
+| Same investor and date twice in one file: the later row is rejected | The first occurrence wins; the rejection names the line it duplicates. | Add investor CSV import |
+| Name and age come from the row with the latest investment date (`details_as_of`) | File order doesn't decide which details are current; an older file can't overwrite newer details. | Add investor CSV import |
+| A retry resets the import's counters and errors before reprocessing | Upserts are idempotent, so a retried job never double-counts. | Add investor CSV import |
+| Job: 3 tries, backoff 10 s then 60 s, 10-minute timeout, `WithoutOverlapping` per import | Transient failures retry; the same import is never processed twice at once; a final failure marks it `failed`. | Add investor CSV import |
+| Rejected rows listed at `GET /api/v1/imports/{id}/errors`, cursor-paginated | The status stays small however many rows are rejected. | Add investor CSV import |
+| `import_id` added to `Context` in the controller | Request and queued-job log lines share the import id. | Add investor CSV import |
+| `TEMP`/`TMP` passed through to `php artisan serve` | On Windows, Laravel's dev server drops them, so PHP cannot store uploads and every upload fails. | Add investor CSV import |
+| Averages rounded once, with exact integer arithmetic in SQL | MySQL's `AVG()` already rounds to 4 decimals, so `ROUND(AVG(x), 2)` would round twice; half away from zero, as required. | Add statistics endpoints |
+| Average investment amount returned two ways: `per_investor` and `per_investment` | "Average investment amount" is ambiguous; per investor is the mean of investor totals, per investment the mean of single investments. | Add statistics endpoints |
+| Total investments returns the count and the total amount | "Total investments" can mean either; returning both answers both readings. | Add statistics endpoints |
+| Money and averages returned as decimal strings, with `currency: GBP` | JSON numbers are floats in most clients; strings keep the exact value. GBP is assumed, as the CSV has no currency. | Add statistics endpoints |
+| Averages are `null` before any import | There is nothing to average; `0.00` would be a false figure. | Add statistics endpoints |
