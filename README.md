@@ -1,6 +1,6 @@
 # Woven Investors – investor import API
 
-Imports investor CSV files into MySQL and exposes the data through a JSON API.
+Imports investor CSV files into MySQL and exposes the data through a JSON API: an upload endpoint with import status and rejected rows, three statistics, and a list of unique investors (JSON or CSV).
 Built with Laravel 13, PHP 8.4 and MySQL 8.4.
 
 ## Quick start
@@ -19,6 +19,8 @@ composer test
 php artisan serve
 ```
 
+Imports run on the `sync` queue by default, so no worker is needed. For background processing, set `QUEUE_CONNECTION=database` and run `php artisan queue:work`.
+
 ## Alternative: Docker (Laravel Sail)
 
 On Windows, run inside WSL2 (Ubuntu) with the repo in the WSL filesystem.
@@ -34,50 +36,127 @@ cp .env.example .env
 
 The app runs at http://localhost. If a port is taken, set `APP_PORT` or `FORWARD_DB_PORT` in `.env`. Clean up with `./vendor/bin/sail down -v`.
 
-## Decisions
+## API
 
-| Decision | Reason | Commit |
+All routes are under `/api/v1`. JSON responses are wrapped in `data`; errors are always JSON, with a `message`.
+
+| Method | Path | Response |
 |---|---|---|
-| MySQL for app and tests, not SQLite | SQLite stores decimals as floats; money must be exact. | Initial commit - Project, database and agents setup |
-| Tests require a database name ending in `_test` | `RefreshDatabase` can never wipe a real database. | Initial commit - Project, database and agents setup |
-| Local setup first, Sail optional | Sail covers machines without PHP or MySQL. | Initial commit - Project, database and agents setup |
-| Sail credentials fixed in `compose.yaml` | One `.env.example` works for both setups. | Initial commit - Project, database and agents setup |
-| `QUEUE_CONNECTION=sync` by default | No worker needed; use `database` + `queue:work` for background processing. | Initial commit - Project, database and agents setup |
-| No Sanctum | Authentication is out of scope. | Initial commit - Project, database and agents setup |
-| `league/csv` over `spatie/simple-excel` | More widely adopted; streams rows, so large files never load fully into memory. | Initial commit - Project, database and agents setup |
-| `Model::shouldBeStrict()` outside production | Catches N+1 queries and attribute issues early. | Initial commit - Project, database and agents setup |
-| No frontend build (Vite, Tailwind, npm) | The project is API-only. | Remove unused frontend scaffold and require pdo_mysql |
-| CSV `investor_id` stored as `external_id`, with an internal auto-increment `id` | The client's ID identifies the investor; foreign keys stay internal. | Add import, investor, investment and import error models, factories and migrations |
-| Unique `(investor_id, investment_date)` | One investment per investor per date, enforced by the database. | Add import, investor, investment and import error models, factories and migrations |
-| Amounts as `DECIMAL(15,2)`, cast to strings in PHP | Money is never a float. | Add import, investor, investment and import error models, factories and migrations |
-| ULIDs for imports | Import IDs appear in URLs; they are not guessable and sort by creation time. | Add import, investor, investment and import error models, factories and migrations |
-| Import status as a string column with a PHP enum | Adding a status later needs no schema change. | Add import, investor, investment and import error models, factories and migrations |
-| Rejected rows in an `import_errors` table, not a JSON column | Every rejection is kept (line, investor ID, reason) and can be paginated, with no size cap. | Add import, investor, investment and import error models, factories and migrations |
-| Dates read strictly as `dd-mm-yyyy` | The sample is day-first; `07-02-2024` is 7 February, and impossible dates like `31-02-2024` are rejected, not rolled over. | Add row parser functionality |
-| Amounts must be positive, with at most 2 decimals, and fit `DECIMAL(15,2)` | Never rounded or truncated silently; `1500.5` is stored as `1500.50`, parsed as a string. | Add row parser functionality |
-| Whitespace around CSV values is trimmed before validation | Stray spaces from spreadsheet exports should not reject otherwise valid rows. | Add row parser functionality |
-| Age must be 18–120 | Investors are adults; anything outside is a data error. | Add row parser functionality |
-| Pint keeps test methods in camelCase | Laravel's preset renames them to snake_case; the project convention is camelCase. | Add row parser functionality |
-| DTOs as plain `final readonly` classes in `app/Dto`, not `spatie/laravel-data` | Two small immutable objects don't justify another package; validation already lives in the parser. | Add row parser functionality |
-| Upload returns `202 Accepted` with a `Location` header to the import status | The import runs as a queued job; under `sync` it has already finished when the response arrives. | Add investor CSV import |
-| Header and at least one data row checked during the upload request | A wrong file fails fast with `422` instead of creating an import that can only fail. | Add investor CSV import |
-| Exact header required: `investor_id,name,age,investment_amount,investment_date` | Columns are matched by name; a renamed or missing column is a different file format. | Add investor CSV import |
-| Rows streamed with league/csv and processed in chunks of 1,000, one transaction per chunk | Memory stays flat for large files; a failed chunk never leaves half-written rows. | Add investor CSV import |
-| Bulk upserts on `external_id` and `(investor_id, investment_date)` | Re-importing a file updates rows instead of duplicating them, in a handful of queries per chunk. | Add investor CSV import |
-| Same investor and date twice in one file: the later row is rejected | The first occurrence wins; the rejection names the line it duplicates. | Add investor CSV import |
-| Name and age come from the row with the latest investment date (`details_as_of`) | File order doesn't decide which details are current; an older file can't overwrite newer details. | Add investor CSV import |
-| A retry resets the import's counters and errors before reprocessing | Upserts are idempotent, so a retried job never double-counts. | Add investor CSV import |
-| Job: 3 tries, backoff 10 s then 60 s, 10-minute timeout, `WithoutOverlapping` per import | Transient failures retry; the same import is never processed twice at once; a final failure marks it `failed`. | Add investor CSV import |
-| Rejected rows listed at `GET /api/v1/imports/{id}/errors`, cursor-paginated | The status stays small however many rows are rejected. | Add investor CSV import |
-| `import_id` added to `Context` in the controller | Request and queued-job log lines share the import id. | Add investor CSV import |
-| `TEMP`/`TMP` passed through to `php artisan serve` | On Windows, Laravel's dev server drops them, so PHP cannot store uploads and every upload fails. | Add investor CSV import |
-| Averages rounded once, with exact integer arithmetic in SQL | MySQL's `AVG()` already rounds to 4 decimals, so `ROUND(AVG(x), 2)` would round twice; half away from zero, as required. | Add statistics endpoints |
-| Average investment amount returned two ways: `per_investor` and `per_investment` | "Average investment amount" is ambiguous; per investor is the mean of investor totals, per investment the mean of single investments. | Add statistics endpoints |
-| Total investments returns the count and the total amount | "Total investments" can mean either; returning both answers both readings. | Add statistics endpoints |
-| Money and averages returned as decimal strings, with `currency: GBP` | JSON numbers are floats in most clients; strings keep the exact value. GBP is assumed, as the CSV has no currency. | Add statistics endpoints |
-| Averages are `null` before any import | There is nothing to average; `0.00` would be a false figure. | Add statistics endpoints |
-| Investors list uses cursor pagination: 100 per page by default, at most 1,000 (`422` above) | Keyset pagination stays fast at any depth and skips the `COUNT(*)` that page numbers need. | Add investors list and CSV export |
-| Investment count and total per investor via `withCount` / `withSum` | Computed in the same SQL query as the page: one query per page, no N+1. | Add investors list and CSV export |
-| CSV via `Accept: text/csv` or `?format=csv`; `406` for other formats | Standard content negotiation, plus a query parameter for browsers and links that can't set headers. | Add investors list and CSV export |
-| CSV export returns all investors, streamed with `lazyById` | A download shouldn't be paginated; rows are written as they are read, so memory stays flat. | Add investors list and CSV export |
-| JSON and CSV rows come from the same `InvestorResource` | One definition of the investor fields for both formats. | Add investors list and CSV export |
+| POST | `/imports` | `202` + `Location`; `422` for a wrong file |
+| GET | `/imports/{id}` | Status and row counts |
+| GET | `/imports/{id}/errors` | Rejected rows (line, investor ID, reason), cursor-paginated |
+| GET | `/statistics/average-age` | `average_age` |
+| GET | `/statistics/average-investment-amount` | `per_investor`, `per_investment`, `currency` |
+| GET | `/statistics/total-investments` | `total_investments` (count), `total_amount`, `currency` |
+| GET | `/investors` | Investors with `investments_count` and `total_investment_amount`, cursor-paginated (`per_page` 1–1000, default 100) |
+| GET | `/investors` with `Accept: text/csv` or `?format=csv` | All investors as a CSV download; `406` for other formats |
+
+With `php artisan serve` running (the sample file is in the repo):
+
+```bash
+curl -i -H "Accept: application/json" -F "file=@tests/Fixtures/investors.csv" http://127.0.0.1:8000/api/v1/imports
+curl -H "Accept: application/json" http://127.0.0.1:8000/api/v1/statistics/average-investment-amount
+curl -H "Accept: text/csv" -o investors.csv http://127.0.0.1:8000/api/v1/investors
+```
+
+On Windows PowerShell, use `curl.exe`.
+
+**Postman:** import `docs/postman/woven-investors.postman_collection.json`. Choose `tests/Fixtures/investors.csv` as the file in "Upload CSV"; the upload saves the import id for the status and errors requests. With Sail, set the `baseUrl` variable to `http://localhost/api/v1`.
+
+## Decisions at a glance
+
+The reasoning behind the three main decisions is in [docs/adr](docs/adr).
+
+| Decision | Reason |
+|---|---|
+| Upload returns `202` + `Location`; a queued job imports the file ([ADR 0001](docs/adr/0001-queued-import.md)) | Response time doesn't grow with the file; status and rejected rows are their own resources. |
+| `sync` queue by default | Runs with no worker; switch to `database` for real background processing. |
+| Wrong header or empty file rejected during the upload (`422`) | Fails fast instead of creating an import that can only fail. |
+| Streamed reading, chunks of 1,000, one transaction per chunk | Memory stays flat; a failed chunk leaves no half-written rows. |
+| Every rejected row recorded in `import_errors` with its line and reason | No row is skipped silently. |
+| Money as `DECIMAL(15,2)` and decimal strings, never floats ([ADR 0002](docs/adr/0002-money-and-averages.md)) | Amounts and totals stay exact. |
+| Averages rounded once, half away from zero, in SQL | MySQL's `AVG()` already rounds to 4 places, so `ROUND(AVG())` would round twice. |
+| Average amount per investor **and** per investment; total as count **and** amount | The brief's wording allows both readings. |
+| CSV `investor_id` identifies the investor ([ADR 0003](docs/adr/0003-investor-identity-and-duplicates.md)) | Names aren't unique: the sample has two Lisa Williams. |
+| Unique keys plus bulk upserts | Re-imports and retries never duplicate data. |
+| Same investor and date twice in one file: the later row is rejected | A data problem in the file isn't hidden. |
+| Name and age from the row with the latest investment date | File order doesn't decide which details are current. |
+| Cursor pagination, totals via `withCount` / `withSum` | One query per page, fast at any depth. |
+| CSV export streams all investors with `lazyById` | A download isn't paginated; memory stays flat. |
+| MySQL for the tests too, not SQLite | SQLite stores decimals as floats. |
+
+## Data notes
+
+From the sample file (`tests/Fixtures/investors.csv`, 200 rows):
+
+- Investor IDs 1001–1200 are all unique, so each investor has one investment.
+- Dates are `dd-mm-yyyy`; 74 of them would be read as a different, still valid, date if read month-first (e.g. `07-02-2024`).
+- 12 amounts have one decimal place (`65339.2` is stored as `65339.20`).
+- Names include titles and suffixes ("Mr. Zachary Hart") and are stored as received.
+- Results: total `103479271.28` (GBP assumed), average investment `517396.36` (both readings), average age `47.04`.
+
+## Scalability
+
+- **Import:** streamed with league/csv, never loaded whole; chunks of 1,000 with bulk upserts, a few queries per chunk.
+- **Statistics:** single aggregate queries in MySQL.
+- **Investors list:** cursor (keyset) pagination with totals as subqueries: one query per page.
+- **CSV export:** `lazyById` in batches of 1,000, written row by row.
+
+Measured on a desktop with local MySQL 8.4 (generated files):
+
+| Rows | Time | Peak memory |
+|---|---|---|
+| 10,000 | 3.0 s | 32 MB |
+| 100,000 | 51 s | 43 MB |
+
+Known limits: the in-file duplicate check keeps every `investor_id|date` key in memory; time grows faster than the row count; uploads are capped at 20 MB, and PHP's default `upload_max_filesize` (2 MB, about 48,000 rows like the sample's) may need raising.
+
+## Structure
+
+- `app/Http`: thin controllers, Form Requests for validation and content negotiation, API Resources for every response.
+- `app/Services`: `Import\CsvReader`, `Import\InvestorRowParser`, `Import\InvestorImportService`, `StatisticsService`, `InvestorService`.
+- `app/Jobs/ProcessInvestorImport`: retry and failure behaviour only; the work is in the service.
+- `app/Dto`: immutable `final readonly` data objects passed between them.
+- `app/Models`: relationships, casts and one scope.
+
+## Testing
+
+```bash
+composer test
+```
+
+27 tests (40 cases with data providers), written before the code in each step that adds behaviour. They run on the MySQL `woven_test` database (set in `phpunit.xml`) and refuse to run against any database whose name doesn't end in `_test`. Most go through HTTP, with Laravel's fakes for storage and the queue; nothing in the database is mocked. The full sample file is used in one end-to-end test; other tests build small CSV files from shared fixtures.
+
+## Development notes
+
+- `Model::shouldBeStrict()` outside production catches N+1 queries and attribute mistakes.
+- `pint.json` keeps test methods in camelCase (Laravel's preset renames them to snake_case).
+- DTOs are plain readonly classes; `spatie/laravel-data` would add a package for a few small objects.
+- `AppServiceProvider` passes `TEMP`/`TMP` to `php artisan serve`: on Windows it drops them, and every upload fails.
+- No frontend build: the project is API-only.
+- `AGENTS.md` holds the rules followed while building it.
+
+## Next steps
+
+- **Shared file storage:** store uploads on S3 and read them as a stream, so web servers and workers can run on separate machines.
+- **Atomic imports:** load into a staging table and publish in one step, so readers never see a partly finished import.
+- **Authentication and tenancy:** API tokens, and investors scoped per client.
+- **Second data provider:** identify investors by `(source, external_id)`.
+- **Notifications:** an `InvestorImportCompleted` event for a webhook or email, instead of polling.
+- **Cached statistics,** refreshed when an import finishes.
+- **Idempotency key** on uploads, so a client retry doesn't create a second import.
+- **Date of birth** instead of age, which goes stale.
+
+## AI use
+
+Built with Claude Code. The design was discussed and a plan agreed before any code was written; the build then followed it in seven steps, under the rules in `AGENTS.md`:
+
+0. Setup: project, MySQL, test guard, Sail.
+1. Schema: migrations, models, factories.
+2. Row parser and its validation rules.
+3. Import: upload, queued job, status and rejected rows.
+4. Statistics endpoints.
+5. Investors list and CSV export.
+6. Documentation: README, ADRs, Postman collection.
+
+I reviewed, adjusted and committed every step.

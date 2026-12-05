@@ -1,0 +1,147 @@
+{
+    "info": {
+        "name": "Woven Investors API",
+        "description": "Investor CSV import and reporting API. Run \"Upload CSV\" first: it saves the import id used by the status and errors requests.",
+        "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    },
+    "variable": [
+        { "key": "baseUrl", "value": "http://127.0.0.1:8000/api/v1" },
+        { "key": "importId", "value": "" },
+        { "key": "cursor", "value": "" }
+    ],
+    "item": [
+        {
+            "name": "Imports",
+            "item": [
+                {
+                    "name": "Upload CSV",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Accepted', () => pm.response.to.have.status(202));",
+                                    "pm.collectionVariables.set('importId', pm.response.json().data.id);"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [{ "key": "Accept", "value": "application/json" }],
+                        "body": {
+                            "mode": "formdata",
+                            "formdata": [
+                                { "key": "file", "type": "file", "src": "tests/Fixtures/investors.csv" }
+                            ]
+                        },
+                        "url": "{{baseUrl}}/imports",
+                        "description": "Choose tests/Fixtures/investors.csv as the file. Returns 202 with a Location header; 422 for a wrong header or an empty file."
+                    }
+                },
+                {
+                    "name": "Import status",
+                    "request": {
+                        "method": "GET",
+                        "header": [{ "key": "Accept", "value": "application/json" }],
+                        "url": "{{baseUrl}}/imports/{{importId}}"
+                    }
+                },
+                {
+                    "name": "Import errors",
+                    "request": {
+                        "method": "GET",
+                        "header": [{ "key": "Accept", "value": "application/json" }],
+                        "url": "{{baseUrl}}/imports/{{importId}}/errors",
+                        "description": "Rejected rows with line number, investor ID and reason, cursor-paginated."
+                    }
+                }
+            ]
+        },
+        {
+            "name": "Statistics",
+            "item": [
+                {
+                    "name": "Average age",
+                    "request": {
+                        "method": "GET",
+                        "header": [{ "key": "Accept", "value": "application/json" }],
+                        "url": "{{baseUrl}}/statistics/average-age"
+                    }
+                },
+                {
+                    "name": "Average investment amount",
+                    "request": {
+                        "method": "GET",
+                        "header": [{ "key": "Accept", "value": "application/json" }],
+                        "url": "{{baseUrl}}/statistics/average-investment-amount"
+                    }
+                },
+                {
+                    "name": "Total investments",
+                    "request": {
+                        "method": "GET",
+                        "header": [{ "key": "Accept", "value": "application/json" }],
+                        "url": "{{baseUrl}}/statistics/total-investments"
+                    }
+                }
+            ]
+        },
+        {
+            "name": "Investors",
+            "item": [
+                {
+                    "name": "Investors (JSON)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.collectionVariables.set('cursor', pm.response.json().meta.next_cursor || '');"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "GET",
+                        "header": [{ "key": "Accept", "value": "application/json" }],
+                        "url": {
+                            "raw": "{{baseUrl}}/investors?per_page=100",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["investors"],
+                            "query": [{ "key": "per_page", "value": "100" }]
+                        },
+                        "description": "Saves the next cursor for \"Investors (next page)\"."
+                    }
+                },
+                {
+                    "name": "Investors (next page)",
+                    "request": {
+                        "method": "GET",
+                        "header": [{ "key": "Accept", "value": "application/json" }],
+                        "url": {
+                            "raw": "{{baseUrl}}/investors?per_page=100&cursor={{cursor}}",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["investors"],
+                            "query": [
+                                { "key": "per_page", "value": "100" },
+                                { "key": "cursor", "value": "{{cursor}}" }
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "Investors (CSV)",
+                    "request": {
+                        "method": "GET",
+                        "header": [{ "key": "Accept", "value": "text/csv" }],
+                        "url": "{{baseUrl}}/investors",
+                        "description": "All investors as a CSV download. ?format=csv does the same for clients that can't set headers."
+                    }
+                }
+            ]
+        }
+    ]
+}
