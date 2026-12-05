@@ -18,4 +18,11 @@ final class InvestorRows
     {
         return [...self::VALID, ...$overrides];
     }
+
+    public static function csv(array ...$rows): string
+    {
+        return collect([array_keys(self::VALID), ...$rows])
+            ->map(fn (array $row): string => collect($row)->implode(','))
+            ->implode("\n")."\n";
+    }
 }
